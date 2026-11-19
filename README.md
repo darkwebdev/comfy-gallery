@@ -10,6 +10,8 @@ It exists because general image browsers miss LoRAs and show no model for graphs
 - Swipe carousel with a resizable details sheet (arrows, ←/→ keys, tap or drag on touch).
 - Render time per image, taken from ComfyUI's job history and kept across ComfyUI restarts.
 - Move an image to the system Trash from the viewer.
+- Mark-up page (pen button): circles, lines (tapped or freehand) and polygons in ten colours, each with a name, plus a note. Saved as `<image stem>.marks.json` next to the image, in image pixels, so scripts and agents can read them. Images with marks get a pen badge.
+- Overlay: pick two or more images (layers button) and open them stacked, each layer with an opacity slider, blend mode (Difference shows changes), show/hide and order; A/B key flips the top layers.
 - Optional ComfyUI sidebar tab ("Renders") that embeds the gallery and opens an image's workflow in a new workflow tab.
 - Thumbnails cached on disk (480 px).
 
@@ -74,4 +76,17 @@ There is no login. Anyone who can reach the port can view your images and move t
 | `GET /api/meta` | Parsed generation details for one image |
 | `GET /api/siblings` | Images written by the same run, per Save Image node |
 | `POST /api/delete` | Move an image to the Trash |
+| `GET /api/marks`, `POST /api/marks` | Marks of one image (`path`); POST needs the `X-Gallery: 1` header |
+| `GET /api/marked` | Every image with marks, newest first |
+| `GET /markup` | Mark-up and overlay page (`path`, repeated `add`) |
 | `GET /thumb`, `GET /full` | Thumbnail and full image |
+
+## Marks file
+
+```json
+{"image": "dress/x.png", "width": 5248, "height": 4416, "at": "2026-11-19T10:03:32+0100", "note": "",
+ "marks": [{"id": 1, "type": "circle", "label": "halo gap", "color": "red", "hex": "#ff3b30", "x": 1894, "y": 1425, "r": 388},
+           {"id": 2, "type": "polygon", "label": "cello hole", "color": "cyan", "hex": "#32d6ff", "points": [[920, 2886], [1696, 2688], [1605, 3570]]}]}
+```
+
+`type` is `circle`, `line` (open polyline) or `polygon` (closed). Coordinates are full-image pixels.

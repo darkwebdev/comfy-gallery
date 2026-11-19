@@ -12,7 +12,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
@@ -29,7 +29,9 @@ SKIP_DIRS = {"venv", ".venv", "site-packages", "custom_nodes", "comfy", "comfy_e
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
-_index = {"at": 0.0, "files": [], "dirs": []}
+_index = {"at": 0.0, "files": [], "dirs": [], "marked": set()}
+# Marks drawn on an image are kept next to it: foo.png -> foo.marks.json (see markup.html, README "Marks").
+MARKS_SUFFIX = ".marks.json"
 
 
 def is_code_dir(entries):
@@ -40,7 +42,7 @@ def scan():
     """All images under ROOT, newest first. Skips hidden and source-code folders."""
     if time.time() - _index["at"] < 4:
         return _index
-    files, dirs = [], {}
+    files, dirs, marked = [], {}, set()
     stack = [ROOT]
     while stack:
         d = stack.pop()
@@ -57,13 +59,15 @@ def scan():
                 if e.name in SKIP_DIRS:
                     continue
                 stack.append(Path(e.path))
+            elif e.name.endswith(MARKS_SUFFIX):
+                marked.add(os.path.relpath(e.path, ROOT)[:-len(MARKS_SUFFIX)])
             elif Path(e.name).suffix.lower() in EXTS:
                 rel = os.path.relpath(e.path, ROOT)
                 folder = os.path.dirname(rel)
                 files.append((e.stat().st_mtime, rel, folder))
                 dirs[folder] = dirs.get(folder, 0) + 1
     files.sort(reverse=True)
-    _index.update(at=time.time(), files=files,
+    _index.update(at=time.time(), files=files, marked=marked,
                   dirs=sorted(({"name": k, "count": v} for k, v in dirs.items()), key=lambda x: x["name"]))
     return _index
 
@@ -362,7 +366,9 @@ def images(offset: int = 0, limit: int = 120, folder: str | None = None, q: str 
     at = next((i for i, f in enumerate(files) if f[1] == find), None) if find else None
     facet = lambda d: [{"name": k, "count": v} for k, v in sorted(d.items(), key=lambda kv: kv[0].lower())]
     # wf: unknown while still indexing counts as present, so the button only hides once we know
-    return {"total": len(files), "items": [{"path": r, "mtime": m, "wf": (info.get(r) or [0, 0, 0, True])[3]} for m, r, _ in page], "dirs": idx["dirs"], "at": at,
+    mk = idx.get("marked", set())
+    return {"total": len(files), "items": [{"path": r, "mtime": m, "wf": (info.get(r) or [0, 0, 0, True])[3],
+                                            "mk": os.path.splitext(r)[0] in mk} for m, r, _ in page], "dirs": idx["dirs"], "at": at,
             "models": facet(models), "loras": facet(loras), "indexing": _meta["todo"] if _meta["running"] else 0,
             "groups": groups}
 
@@ -396,6 +402,8 @@ def delete(path: str, x_gallery: str = Header(default="")):
         raise HTTPException(403)
     p = safe_path(path)
     send2trash(str(p))  # macOS Trash, so "Put Back" still works
+    if marks_path(p).exists():
+        send2trash(str(marks_path(p)))
     _index["at"] = 0.0
     with _meta["lock"]:
         (_meta["data"] or {}).pop(path, None)
@@ -425,6 +433,69 @@ def siblings(path: str, nodes: str = "{}"):
             found[nid] = best[1]
     out = {nid: {"filename": os.path.basename(r), "subfolder": os.path.dirname(r)} for nid, r in found.items()}
     return JSONResponse(out, headers={"Access-Control-Allow-Origin": "*"})
+
+
+# ---------- marks (lines, circles, polygons drawn on an image) ----------
+
+def marks_path(p):
+    return p.with_name(p.stem + MARKS_SUFFIX)
+
+
+@app.get("/api/marks")
+def get_marks(path: str):
+    p = safe_path(path)
+    try:
+        return JSONResponse(json.loads(marks_path(p).read_text()), headers={"Cache-Control": "no-store"})
+    except (OSError, ValueError):
+        return {"image": path, "marks": []}
+
+
+@app.post("/api/marks")
+async def put_marks(request: Request, path: str, x_gallery: str = Header(default="")):
+    if x_gallery != "1":
+        raise HTTPException(403)
+    p = safe_path(path)
+    body = await request.json()
+    marks = body.get("marks")
+    if not isinstance(marks, list):
+        raise HTTPException(400, "marks must be a list")
+    with Image.open(p) as im:
+        w, h = im.size
+    out = {"image": path, "width": w, "height": h, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+           "note": body.get("note", ""), "marks": marks}
+    mp = marks_path(p)
+    if not marks and not out["note"]:
+        mp.unlink(missing_ok=True)
+        _index["marked"].discard(os.path.splitext(path)[0])
+        return {"ok": True, "file": None}
+    tmp = mp.with_suffix(".tmp")
+    tmp.write_text(json.dumps(out, indent=1))
+    tmp.replace(mp)
+    _index["marked"].add(os.path.splitext(path)[0])
+    return {"ok": True, "file": str(mp), "at": out["at"]}
+
+
+@app.get("/api/marked")
+def marked():
+    """Every image that has saved marks, newest marks first."""
+    idx = scan()
+    rows = []
+    for _, r, _ in idx["files"]:
+        if os.path.splitext(r)[0] in idx["marked"]:
+            mp = marks_path(ROOT / r)
+            try:
+                d = json.loads(mp.read_text())
+            except (OSError, ValueError):
+                continue
+            rows.append({"path": r, "file": str(mp), "at": d.get("at"), "count": len(d.get("marks", [])),
+                         "labels": [m.get("label", "") for m in d.get("marks", [])]})
+    rows.sort(key=lambda x: x["at"] or "", reverse=True)
+    return rows
+
+
+@app.get("/markup")
+def markup_page():
+    return HTMLResponse((Path(__file__).parent / "markup.html").read_text(), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/thumb")
