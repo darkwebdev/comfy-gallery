@@ -93,8 +93,8 @@ code { font-size:11px; word-break:break-all; color:var(--muted); }
     <button class="btn" id="done">Done</button>
     <div class="group" id="swatches" role="group" aria-label="Colour"></div>
     <div class="group">
-      <button class="btn" id="undo" title="Undo (Ctrl/⌘ Z)">↶</button>
-      <button class="btn" id="redo" title="Redo (Ctrl/⌘ Shift Z)">↷</button>
+      <button class="btn" id="undo" title="Undo, step by step (Ctrl/⌘ Z)">↶ Undo</button>
+      <button class="btn" id="redo" title="Redo (Ctrl/⌘ Shift Z)">↷ Redo</button>
       <button class="btn" id="del" title="Delete the selected mark (Delete)" disabled>🗑</button>
       <button class="btn" id="fit" title="Fit to screen (0); 1 = 100 %">Fit</button>
       <button class="btn" id="ab" title="Hide or show the overlay layers (B)" hidden>A/B</button>
@@ -250,7 +250,7 @@ function renderList() {
     inp.value = m.label || ''; inp.dataset.i = i;
     let typing = false;
     inp.onfocus = () => { if (sel !== i) { sel = i; draw(); markSel(); } };
-    inp.oninput = () => { if (!typing) { snapshot(); typing = true; } m.label = inp.value; draw(); queueSave(); };
+    inp.oninput = () => { if (!typing) { snapshot(); typing = true; } m.label = inp.value; draw(); queueSave(400); };
     inp.onblur = () => { typing = false; };
     inp.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') inp.blur(); e.stopPropagation(); };
     d.querySelector('.dot').onclick = d.querySelector('small').onclick = () => { sel = i; centerOn(m); changedSel(); };
@@ -266,7 +266,7 @@ function centerOn(m) {
   cam.tx = r.width / 2 - a[0] * cam.s; cam.ty = r.height / 2 - a[1] * cam.s; applyCam();
 }
 function updButtons() {
-  $('#undo').disabled = !undoStack.length && !pending; $('#redo').disabled = !redoStack.length; $('#del').disabled = sel < 0;
+  $('#undo').disabled = !undoStack.length && !pending; $('#undo').textContent = '↶ Undo' + (undoStack.length ? ' (' + undoStack.length + ')' : ''); $('#redo').disabled = !redoStack.length; $('#del').disabled = sel < 0;
   $('#done').classList.toggle('show', !!pending);
 }
 function changedSel() { draw(); markSel(); }
@@ -283,7 +283,9 @@ function payload() {
     return o;
   }) };
 }
-function queueSave() { dirty = true; setStatus('Unsaved…'); clearTimeout(saveTimer); saveTimer = setTimeout(save, 600); }
+// every change saves at once; typing a name or note waits for a short pause. Saves never overlap.
+let saving = null;
+function queueSave(wait = 0) { dirty = true; setStatus('Unsaved…'); clearTimeout(saveTimer); saveTimer = setTimeout(() => (saving || Promise.resolve()).then(() => { saving = save().finally(() => { saving = null; }); }), wait); }
 async function save(keepalive) {
   clearTimeout(saveTimer);
   if (!dirty) return;
@@ -494,7 +496,7 @@ $('#fit').onclick = fit;
 $('#panelBtn').onclick = () => $('#panel').classList.toggle('open');
 $('#showMarks').onclick = () => { showMarks = !showMarks; $('#showMarks').textContent = showMarks ? 'Hide' : 'Show'; draw(); };
 $('#back').onclick = () => { if (dirty) save(true); if (history.length > 1 && document.referrer) history.back(); else location.href = './'; };
-$('#note').oninput = e => { note = e.target.value; queueSave(); };
+$('#note').oninput = e => { note = e.target.value; queueSave(400); };
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
