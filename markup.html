@@ -277,7 +277,7 @@ function changed() { draw(); renderList(); updButtons(); queueSave(); }
 let saveTimer = null, dirty = false;
 function setStatus(t, err) { const s = $('#status'); s.textContent = t; s.classList.toggle('err', !!err); }
 function payload() {
-  return { note, marks: marks.map((m, i) => {
+  return { note, layers: layers.slice(1).map(l => l.path), marks: marks.map((m, i) => {
     const o = { id: i + 1, type: m.type, label: m.label || '', color: m.color, hex: HEX[m.color] };
     if (m.type === 'circle') Object.assign(o, { x: Math.round(m.x), y: Math.round(m.y), r: Math.round(m.r) });
     else o.points = m.points.map(p => [Math.round(p[0]), Math.round(p[1])]);
@@ -550,6 +550,7 @@ function addLayer(path, opacity) {
   img.onerror = () => { l.size = 'could not load'; renderLayers(); };
   layers.push(l);
   stackLayers(); renderLayers(); layerUrl();
+  if (marks.length) queueSave();
 }
 function stackLayers() {
   layers.forEach((l, i) => {
@@ -582,7 +583,7 @@ function renderLayers() {
       const rng = d.querySelector('input[type=range]'), pct = d.querySelector('.pct'), bl = d.querySelector('select');
       rng.oninput = () => { l.opacity = +rng.value; pct.textContent = l.opacity + '%'; if (!l.visible) { l.visible = true; d.querySelector('input[type=checkbox]').checked = true; } stackLayers(); };
       bl.value = l.blend; bl.onchange = () => { l.blend = bl.value; stackLayers(); };
-      d.querySelector('.rm').onclick = () => { l.el.remove(); layers.splice(i, 1); stackLayers(); renderLayers(); layerUrl(); };
+      d.querySelector('.rm').onclick = () => { l.el.remove(); layers.splice(i, 1); stackLayers(); renderLayers(); layerUrl(); if (marks.length) queueSave(); };
       d.querySelector('.up').onclick = () => { if (i < layers.length - 1) { [layers[i], layers[i + 1]] = [layers[i + 1], layers[i]]; stackLayers(); renderLayers(); layerUrl(); } };
       d.querySelector('.dn').onclick = () => { if (i > 1) { [layers[i], layers[i - 1]] = [layers[i - 1], layers[i]]; stackLayers(); renderLayers(); layerUrl(); } };
     }

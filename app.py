@@ -464,8 +464,15 @@ async def put_marks(request: Request, path: str, x_gallery: str = Header(default
         raise HTTPException(400, "marks must be a list")
     with Image.open(p) as im:
         w, h = im.size
-    out = {"image": path, "width": w, "height": h, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-           "note": body.get("note", ""), "marks": marks}
+    # absolute paths so a reader needs nothing else: the marked image and any images overlaid on it
+    layers = []
+    for rel in body.get("layers") or []:
+        try:
+            layers.append({"image": rel, "image_path": str(safe_path(rel))})
+        except HTTPException:
+            pass
+    out = {"image": path, "image_path": str(p), "width": w, "height": h, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+           "note": body.get("note", ""), "overlays": layers, "marks": marks}
     mp = marks_path(p)
     if not marks and not out["note"]:
         mp.unlink(missing_ok=True)

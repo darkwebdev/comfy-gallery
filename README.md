@@ -84,7 +84,8 @@ There is no login. Anyone who can reach the port can view your images and move t
 ## Marks file
 
 ```json
-{"image": "dress/x.png", "width": 5248, "height": 4416, "at": "2026-11-19T10:03:32+0100", "note": "",
+{"image": "dress/x.png", "image_path": "/abs/output/dress/x.png", "width": 5248, "height": 4416, "at": "2026-11-19T10:03:32+0100", "note": "",
+ "overlays": [{"image": "dress/y.png", "image_path": "/abs/output/dress/y.png"}],
  "marks": [{"id": 1, "type": "circle", "label": "halo gap", "color": "red", "hex": "#ff3b30", "x": 1894, "y": 1425, "r": 388},
            {"id": 2, "type": "polygon", "label": "cello hole", "color": "cyan", "hex": "#32d6ff", "points": [[920, 2886], [1696, 2688], [1605, 3570]]}]}
 ```
