@@ -10,6 +10,7 @@
    (marks list with names, overlay layers with opacity). On phones the panel is a bottom sheet. */
 :root { --bg:#111; --fg:#eee; --muted:#9a9a9a; --line:#2c2c2c; --panel:#1a1a1a; --chip:#262626; --accent:#ff8a50; }
 * { box-sizing:border-box; }
+[hidden] { display:none !important; }
 html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px/1.35 -apple-system, system-ui, sans-serif; overflow:hidden; }
 button, select, input, textarea { font:inherit; color:inherit; }
 #app { display:grid; grid-template-rows:auto 1fr; grid-template-columns:1fr 320px; height:100%; }
@@ -23,6 +24,7 @@ button, select, input, textarea { font:inherit; color:inherit; }
 .group { display:flex; gap:4px; align-items:center; }
 .sw { width:22px; height:22px; border-radius:50%; border:2px solid #000; outline:1px solid #555; cursor:pointer; padding:0; }
 .sw.on { outline:2px solid #fff; outline-offset:1px; }
+#undo { min-width:96px; text-align:left; }
 #status { font-size:12px; color:var(--muted); min-width:80px; text-align:right; }
 #status.err { color:#ff5a5a; }
 #view { position:relative; overflow:hidden; touch-action:none; background:#0a0a0a; cursor:crosshair; }
@@ -31,12 +33,12 @@ button, select, input, textarea { font:inherit; color:inherit; }
 #world { position:absolute; left:0; top:0; transform-origin:0 0; }
 #world img { position:absolute; left:0; top:0; display:block; user-select:none; -webkit-user-drag:none; pointer-events:none; }
 #svg { position:absolute; left:0; top:0; overflow:visible; }
-#svg .shape { fill:none; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round; }
-#svg .hit { fill:none; stroke:transparent; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round; }
+#svg .shape { fill:none; stroke-linejoin:round; stroke-linecap:round; }
+#svg .hit { fill:none; stroke:transparent; stroke-linejoin:round; stroke-linecap:round; }
 #svg .area { stroke:none; }
-#svg .halo { fill:none; stroke:rgba(0,0,0,.7); vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round; pointer-events:none; }
+#svg .halo { fill:none; stroke:rgba(0,0,0,.7); stroke-linejoin:round; stroke-linecap:round; pointer-events:none; }
 #svg text { font-weight:600; paint-order:stroke; stroke:#000; pointer-events:none; }
-#svg .handle { fill:#fff; stroke:#000; vector-effect:non-scaling-stroke; stroke-width:1.5; cursor:pointer; }
+#svg .handle { fill:#fff; stroke:#000; cursor:pointer; }
 #svg .handle.first { fill:#ffd400; }
 #svg.drawing .hit, #svg.drawing .area { pointer-events:none; }
 #svg.nomarks .mark { display:none; }
@@ -75,6 +77,12 @@ code { font-size:11px; word-break:break-all; color:var(--muted); }
   #panel.open { transform:none; }
   #panelBtn { display:inline-block; }
   #bar .name { flex-basis:100%; order:-1; }
+  .group { flex-wrap:wrap; }
+  .btn .t { display:none; }
+  #bar { gap:5px; }
+  .btn { padding:6px 8px; }
+  #undo { min-width:0; }
+  .sw { width:24px; height:24px; }
 }
 </style>
 </head>
@@ -84,10 +92,10 @@ code { font-size:11px; word-break:break-all; color:var(--muted); }
     <button class="btn" id="back" title="Back to the gallery">‹ Gallery</button>
     <span class="name" id="name"></span>
     <div class="group" role="group" aria-label="Tool">
-      <button class="btn" data-tool="select" title="Select, move, edit (V). Drag empty space to pan. Double-click a point to remove it, a segment to add one.">✥ Select</button>
-      <button class="btn" data-tool="circle" title="Circle (C): drag from the centre, or tap for a small one">◯ Circle</button>
-      <button class="btn" data-tool="line" title="Line (L): tap points, or drag to draw freehand. Enter, double-click or Done finishes.">╱ Line</button>
-      <button class="btn" data-tool="polygon" title="Polygon (P): tap points, tap the first point to close; or drag a freehand lasso">⬠ Polygon</button>
+      <button class="btn" data-tool="select" title="Select, move, edit (V). Drag empty space to pan. Double-click a point to remove it, a segment to add one.">✥<span class="t"> Select</span></button>
+      <button class="btn" data-tool="circle" title="Circle (C): drag from the centre, or tap for a small one">◯<span class="t"> Circle</span></button>
+      <button class="btn" data-tool="line" title="Line (L): tap points, or drag to draw freehand. Enter, double-click or Done finishes.">╱<span class="t"> Line</span></button>
+      <button class="btn" data-tool="polygon" title="Polygon (P): tap points, tap the first point to close; or drag a freehand lasso">⬠<span class="t"> Polygon</span></button>
       <button class="btn" data-tool="pan" title="Pan (H or hold Space). Wheel or pinch zooms.">✋</button>
     </div>
     <button class="btn" id="done">Done</button>
@@ -96,7 +104,7 @@ code { font-size:11px; word-break:break-all; color:var(--muted); }
       <button class="btn" id="undo" title="Undo, step by step (Ctrl/⌘ Z)">↶ Undo</button>
       <button class="btn" id="redo" title="Redo (Ctrl/⌘ Shift Z)">↷ Redo</button>
       <button class="btn" id="del" title="Delete the selected mark (Delete)" disabled>🗑</button>
-      <button class="btn" id="copy" title="Copy the full path of the marks JSON file">⧉ Copy JSON path</button>
+      <button class="btn" id="copy" title="Copy the full path of the marks JSON file">⧉<span class="t"> Copy JSON path</span></button>
       <button class="btn" id="fit" title="Fit to screen (0); 1 = 100 %">Fit</button>
       <button class="btn" id="ab" title="Hide or show the overlay layers (B)" hidden>A/B</button>
       <button class="btn" id="panelBtn">Panel</button>
@@ -191,7 +199,7 @@ function draw() {
   svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.classList.toggle('drawing', tool !== 'select');
   svg.classList.toggle('nomarks', !showMarks);
-  const sw = 2.5, fs = px(14);
+  const sw = px(2.5), fs = px(14), halo = px(2), hit = px(16);
   // big circles first so smaller ones on top stay clickable
   const order = marks.map((m, i) => i).sort((a, b) => (marks[b].r || 0) - (marks[a].r || 0));
   for (const i of order) {
@@ -201,23 +209,23 @@ function draw() {
     let shape;
     if (m.type === 'circle') {
       el('circle', { cx: m.x, cy: m.y, r: m.r, class: 'area', fill: c, 'fill-opacity': i === sel ? 0.14 : 0.04 }, g).dataset.k = 'body';
-      el('circle', { cx: m.x, cy: m.y, r: m.r, class: 'halo', 'stroke-width': sw + 2 }, g);
+      el('circle', { cx: m.x, cy: m.y, r: m.r, class: 'halo', 'stroke-width': sw + halo }, g);
       shape = el('circle', { cx: m.x, cy: m.y, r: m.r, class: 'shape', stroke: c, 'stroke-width': sw }, g);
-      el('circle', { cx: m.x, cy: m.y, r: m.r, class: 'hit', 'stroke-width': 16 }, g).dataset.k = 'body';
+      el('circle', { cx: m.x, cy: m.y, r: m.r, class: 'hit', 'stroke-width': hit }, g).dataset.k = 'body';
     } else {
       const tag = m.type === 'polygon' ? 'polygon' : 'polyline', pts = ptsAttr(m.points);
       if (m.type === 'polygon') el('polygon', { points: pts, class: 'area', fill: c, 'fill-opacity': i === sel ? 0.18 : 0.06 }, g).dataset.k = 'body';
-      el(tag, { points: pts, class: 'halo', 'stroke-width': sw + 2 }, g);
+      el(tag, { points: pts, class: 'halo', 'stroke-width': sw + halo }, g);
       shape = el(tag, { points: pts, class: 'shape', stroke: c, 'stroke-width': sw }, g);
-      el(tag, { points: pts, class: 'hit', 'stroke-width': 16 }, g).dataset.k = 'body';
+      el(tag, { points: pts, class: 'hit', 'stroke-width': hit }, g).dataset.k = 'body';
     }
-    if (i === sel) shape.setAttribute('stroke-dasharray', '7 4');
+    if (i === sel) shape.setAttribute('stroke-dasharray', px(7) + ' ' + px(4));
     const a = anchor(m);
     const t = el('text', { x: a[0] + px(6), y: a[1] - px(6), fill: c, 'font-size': fs, 'stroke-width': px(3) }, g);
     t.textContent = (i + 1) + (m.label ? ' ' + m.label : '');
     if (i === sel && tool === 'select') {
       const hr = px(6);
-      if (m.type === 'circle') el('circle', { cx: m.x + m.r, cy: m.y, r: hr, class: 'handle' }, g).dataset.k = 'radius';
+      if (m.type === 'circle') el('circle', { cx: m.x + m.r, cy: m.y, r: hr, class: 'handle', 'stroke-width': px(1.5) }, g).dataset.k = 'radius';
       else m.points.forEach((p, j) => { const h = el('circle', { cx: p[0], cy: p[1], r: m.points.length > 60 ? px(3.5) : hr, class: 'handle' }, g); h.dataset.k = 'pt'; h.dataset.j = j; });
     }
   }
@@ -225,9 +233,9 @@ function draw() {
     const c = HEX[color], pts = pending.points.slice();
     if (hover) pts.push([hover.x, hover.y]);
     const tag = pending.type === 'polygon' && pts.length > 2 ? 'polygon' : 'polyline';
-    el(tag, { points: ptsAttr(pts), class: 'halo', 'stroke-width': 4.5 }, svg);
-    el(tag, { points: ptsAttr(pts), class: 'shape', stroke: c, 'stroke-width': 2.5, 'stroke-dasharray': '6 4', fill: tag === 'polygon' ? c : 'none', 'fill-opacity': 0.08 }, svg);
-    pending.points.forEach((p, j) => el('circle', { cx: p[0], cy: p[1], r: px(5), class: 'handle' + (j === 0 && pending.type === 'polygon' ? ' first' : '') }, svg));
+    el(tag, { points: ptsAttr(pts), class: 'halo', 'stroke-width': px(4.5) }, svg);
+    el(tag, { points: ptsAttr(pts), class: 'shape', stroke: c, 'stroke-width': px(2.5), 'stroke-dasharray': px(6) + ' ' + px(4), fill: tag === 'polygon' ? c : 'none', 'fill-opacity': 0.08 }, svg);
+    pending.points.forEach((p, j) => el('circle', { cx: p[0], cy: p[1], r: px(5), 'stroke-width': px(1.5), class: 'handle' + (j === 0 && pending.type === 'polygon' ? ' first' : '') }, svg));
   }
 }
 
@@ -508,7 +516,7 @@ async function copyText(t) {
 $('#copy').onclick = async () => {
   const b = $('#copy'), ok = jsonPath && await copyText(jsonPath);
   b.textContent = ok ? '✓ Copied' : 'Copy failed: path is in the panel';
-  setTimeout(() => { b.textContent = '⧉ Copy JSON path'; }, 1500);
+  setTimeout(() => { b.innerHTML = '⧉<span class="t"> Copy JSON path</span>'; }, 1500);
 };
 $('#panelBtn').onclick = () => $('#panel').classList.toggle('open');
 $('#showMarks').onclick = () => { showMarks = !showMarks; $('#showMarks').textContent = showMarks ? 'Hide' : 'Show'; draw(); };
@@ -629,6 +637,9 @@ async function start() {
     const d = await (await fetch('api/marks?path=' + enc(BASE))).json();
     marks = (d.marks || []).map(m => ({ ...m, color: HEX[m.color] ? m.color : 'red', points: m.points && m.points.map(p => [...p]) }));
     note = d.note || ''; $('#note').value = note;
+    // the file lists the images overlaid on this one: record a new overlay set right away
+    const shown = layers.slice(1).map(l => l.path).join('\n'), saved = (d.overlays || []).map(o => o.image).join('\n');
+    if (marks.length && shown !== saved) queueSave();
     jsonPath = d.file || '';
     $('#file').textContent = jsonPath + (d.at ? '' : ' (written when you add a mark)');
     if (d.at) { setStatus('Loaded · saved ' + d.at.slice(5, 16).replace('T', ' ')); }
