@@ -444,10 +444,13 @@ def marks_path(p):
 @app.get("/api/marks")
 def get_marks(path: str):
     p = safe_path(path)
+    mp = marks_path(p)
     try:
-        return JSONResponse(json.loads(marks_path(p).read_text()), headers={"Cache-Control": "no-store"})
+        d = json.loads(mp.read_text())
     except (OSError, ValueError):
-        return {"image": path, "marks": []}
+        d = {"image": path, "marks": []}
+    d["file"] = str(mp)  # where it is (or will be) saved; not stored in the file
+    return JSONResponse(d, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/marks")

@@ -96,6 +96,7 @@ code { font-size:11px; word-break:break-all; color:var(--muted); }
       <button class="btn" id="undo" title="Undo, step by step (Ctrl/⌘ Z)">↶ Undo</button>
       <button class="btn" id="redo" title="Redo (Ctrl/⌘ Shift Z)">↷ Redo</button>
       <button class="btn" id="del" title="Delete the selected mark (Delete)" disabled>🗑</button>
+      <button class="btn" id="copy" title="Copy the full path of the marks JSON file">⧉ Copy JSON path</button>
       <button class="btn" id="fit" title="Fit to screen (0); 1 = 100 %">Fit</button>
       <button class="btn" id="ab" title="Hide or show the overlay layers (B)" hidden>A/B</button>
       <button class="btn" id="panelBtn">Panel</button>
@@ -296,6 +297,7 @@ async function save(keepalive) {
     if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 80));
     const j = await r.json();
     $('#file').textContent = j.file || 'no marks: file removed';
+    if (j.file) jsonPath = j.file;
     setStatus('Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
   } catch (e) { dirty = true; setStatus('Not saved: ' + e.message, true); }
 }
@@ -493,6 +495,21 @@ $('#done').onclick = finishPending;
 $('#undo').onclick = undo; $('#redo').onclick = redo;
 $('#del').onclick = () => { if (sel < 0) return; snapshot(); marks.splice(sel, 1); sel = -1; changed(); };
 $('#fit').onclick = fit;
+let jsonPath = '';
+// navigator.clipboard needs https or localhost; on http://<mac>.local the old execCommand copy still works
+async function copyText(t) {
+  if (window.isSecureContext && navigator.clipboard) { try { await navigator.clipboard.writeText(t); return true; } catch (e) {} }
+  // runs before any await, so Safari still counts it as part of the tap
+  const ta = Object.assign(document.createElement('textarea'), { value: t });
+  ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove(); return ok;
+}
+$('#copy').onclick = async () => {
+  const b = $('#copy'), ok = jsonPath && await copyText(jsonPath);
+  b.textContent = ok ? '✓ Copied' : 'Copy failed: path is in the panel';
+  setTimeout(() => { b.textContent = '⧉ Copy JSON path'; }, 1500);
+};
 $('#panelBtn').onclick = () => $('#panel').classList.toggle('open');
 $('#showMarks').onclick = () => { showMarks = !showMarks; $('#showMarks').textContent = showMarks ? 'Hide' : 'Show'; draw(); };
 $('#back').onclick = () => { if (dirty) save(true); if (history.length > 1 && document.referrer) history.back(); else location.href = './'; };
@@ -611,7 +628,9 @@ async function start() {
     const d = await (await fetch('api/marks?path=' + enc(BASE))).json();
     marks = (d.marks || []).map(m => ({ ...m, color: HEX[m.color] ? m.color : 'red', points: m.points && m.points.map(p => [...p]) }));
     note = d.note || ''; $('#note').value = note;
-    if (d.at) { $('#file').textContent = BASE.replace(/\.[^.]+$/, '') + '.marks.json (in the ComfyUI output folder)'; setStatus('Loaded · saved ' + d.at.slice(5, 16).replace('T', ' ')); }
+    jsonPath = d.file || '';
+    $('#file').textContent = jsonPath + (d.at ? '' : ' (written when you add a mark)');
+    if (d.at) { setStatus('Loaded · saved ' + d.at.slice(5, 16).replace('T', ' ')); }
     else setStatus('No marks yet');
   } catch (e) { setStatus('Could not load marks: ' + e.message, true); }
   setTool(q.get('tool') || (q.getAll('add').length ? 'select' : 'circle'));
