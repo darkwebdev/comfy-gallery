@@ -25,6 +25,11 @@ button, select, input, textarea { font:inherit; color:inherit; }
 .sw { width:22px; height:22px; border-radius:50%; border:2px solid #000; outline:1px solid #555; cursor:pointer; padding:0; }
 .sw.on { outline:2px solid #fff; outline-offset:1px; }
 #undo { min-width:96px; text-align:left; }
+#split { position:absolute; top:0; width:2px; margin-left:-1px; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.6); pointer-events:none; z-index:2; }
+#split i { position:absolute; left:50%; top:50%; width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:50%; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.6); }
+#split i::before { content:'◂▸'; position:absolute; inset:0; display:grid; place-items:center; color:#111; font-size:12px; font-style:normal; letter-spacing:-1px; }
+#split b { position:absolute; top:8px; padding:2px 7px; border-radius:5px; background:rgba(0,0,0,.65); color:#fff; font-size:11px; font-weight:500; white-space:nowrap; max-width:40vw; overflow:hidden; text-overflow:ellipsis; }
+#split b.l { right:10px; } #split b.r { left:10px; }
 #status { font-size:12px; color:var(--muted); min-width:80px; text-align:right; }
 #status.err { color:#ff5a5a; }
 #view { position:relative; overflow:hidden; touch-action:none; background:#0a0a0a; cursor:crosshair; }
@@ -106,6 +111,7 @@ code { font-size:11px; word-break:break-all; color:var(--muted); }
       <button class="btn" id="del" title="Delete the selected mark (Delete)" disabled>🗑</button>
       <button class="btn" id="copy" title="Copy the full path of the marks JSON file">⧉<span class="t"> Copy JSON path</span></button>
       <button class="btn" id="fit" title="Fit to screen (0); 1 = 100 %">Fit</button>
+      <button class="btn" id="splitBtn" title="Compare: base on the left, top image on the right; the divider follows the mouse, or drag its handle (S; F freezes it)" hidden>◧ Split</button>
       <button class="btn" id="ab" title="Hide or show the overlay layers (B)" hidden>A/B</button>
       <button class="btn" id="panelBtn">Panel</button>
     </div>
@@ -113,6 +119,7 @@ code { font-size:11px; word-break:break-all; color:var(--muted); }
   </div>
   <div id="view" class="tool-circle">
     <div id="world"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div id="split" hidden><b class="l"></b><b class="r"></b><i></i></div>
   </div>
   <aside id="panel">
     <h2>Marks <button class="btn" id="showMarks" title="Show or hide the marks (M)">Hide</button></h2>
@@ -153,8 +160,37 @@ let nextId = 1;
 // ---------- camera ----------
 function applyCam() {
   world.style.transform = `translate(${cam.tx}px, ${cam.ty}px) scale(${cam.s})`;
+  placeSplit();
   draw();
 }
+
+// ---------- split compare: base left of the divider, the images on top right of it ----------
+let split = false, splitX = 0.5, splitFrozen = false;
+function placeSplit() {
+  const d = $('#split');
+  d.hidden = !split;
+  if (!split || !W) return;
+  const x = cam.tx + splitX * W * cam.s, top = Math.max(0, cam.ty), bot = Math.min(view.clientHeight, cam.ty + H * cam.s);
+  d.style.left = x + 'px'; d.style.top = top + 'px'; d.style.height = Math.max(0, bot - top) + 'px';
+  for (const l of layers.slice(1)) l.el.style.clipPath = `inset(0 0 0 ${splitX * W}px)`;
+}
+function setSplit(on) {
+  split = on && layers.length > 1;
+  $('#splitBtn').classList.toggle('on', split);
+  if (split) {
+    const top = layers[layers.length - 1];
+    if (top.opacity < 100 && !top.splitBumped) { top.splitBumped = top.opacity; top.opacity = 100; }
+    top.visible = true; abHidden = false; $('#ab').classList.remove('on');
+    $('#split .l').textContent = '◀ ' + layers[0].path.split('/').pop();
+    $('#split .r').textContent = top.path.split('/').pop() + ' ▶';
+  } else {
+    for (const l of layers) { l.el.style.clipPath = ''; if (l.splitBumped != null) { l.opacity = l.splitBumped; delete l.splitBumped; } }
+  }
+  stackLayers(); renderLayers(); placeSplit(); layerUrl();
+}
+function moveSplit(e) { splitX = Math.max(0, Math.min(1, toImg(e).x / W)); placeSplit(); }
+// the handle is grabbed by touch, or by the mouse once frozen (unfrozen, the divider sits under the mouse and a click must still draw)
+function nearSplit(e) { if (!split || (e.pointerType === 'mouse' && !splitFrozen)) return false; const s = local(e); return Math.abs(s.x - (cam.tx + splitX * W * cam.s)) < 22; }
 let userMoved = false;   // until you zoom or pan, the image keeps fitting the window
 new ResizeObserver(() => { if (W && !userMoved) fit(); }).observe(view);
 function fit() {
@@ -347,7 +383,7 @@ let pinch = null;
 let spaceDown = false;
 view.addEventListener('pointerdown', e => {
   if (e.button === 2) return;
-  view.setPointerCapture(e.pointerId);
+  try { view.setPointerCapture(e.pointerId); } catch (err) {}
   ptrs.set(e.pointerId, local(e));
   if (ptrs.size === 2) {           // second finger: pinch/pan; drop whatever the first finger started
     if (act && act.kind === 'circle-new') { marks.pop(); sel = -1; undoStack.pop(); changed(); }
@@ -360,6 +396,7 @@ view.addEventListener('pointerdown', e => {
   }
   if (ptrs.size > 2) return;
   const p = toImg(e), s = local(e);
+  if (nearSplit(e) && e.button !== 1 && !spaceDown) { act = { kind: 'split' }; return; }
   if (e.button === 1 || spaceDown || tool === 'pan') { act = { kind: 'pan', s0: s, cam0: { ...cam } }; view.classList.add('pan'); return; }
   if (tool === 'select') {
     const t = e.target, g = t.closest && t.closest('g.mark'), k = t.dataset && t.dataset.k;
@@ -393,6 +430,8 @@ view.addEventListener('pointermove', e => {
     return;
   }
   const p = toImg(e), s = local(e);
+  if (act && act.kind === 'split') { moveSplit(e); return; }
+  if (split && !splitFrozen && e.pointerType === 'mouse' && !e.buttons) moveSplit(e);
   if (!act) { if (pending) { hover = p; draw(); } return; }
   if (act.kind === 'pan') { userMoved = true; cam.tx = act.cam0.tx + s.x - act.s0.x; cam.ty = act.cam0.ty + s.y - act.s0.y; applyCam(); return; }
   if (act.kind === 'circle-new') { const m = marks[marks.length - 1]; m.r = Math.max(px(1), Math.hypot(p.x - act.p0.x, p.y - act.p0.y)); draw(); return; }
@@ -538,6 +577,8 @@ addEventListener('keydown', e => {
   else if (k === '1') { const r = view.getBoundingClientRect(); zoomAt(1 / cam.s, r.width / 2, r.height / 2); }
   else if (k === 'm') $('#showMarks').click();
   else if (k === 'b' && layers.length > 1) $('#ab').click();
+  else if (k === 's' && layers.length > 1) setSplit(!split);
+  else if (k === 'f' && split) { splitFrozen = !splitFrozen; $('#splitBtn').textContent = splitFrozen ? '◧ Split (frozen)' : '◧ Split'; }
   else if (k === '+' || k === '=') { const r = view.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); }
   else if (k === '-') { const r = view.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); }
 });
@@ -548,6 +589,7 @@ addEventListener('resize', () => draw());
 function layerUrl() {
   const p = new URLSearchParams({ path: BASE });
   for (const l of layers.slice(1)) p.append('add', l.path);
+  if (split) p.set('split', '1');
   history.replaceState(null, '', 'markup?' + p);
 }
 function addLayer(path, opacity) {
@@ -567,8 +609,13 @@ function stackLayers() {
   });
   for (const l of layers) world.insertBefore(l.el, svg);   // keep order: base first, top last, marks above all
   $('#ab').hidden = layers.length < 2;
+  $('#splitBtn').hidden = layers.length < 2;
+  if (split && layers.length < 2) setSplit(false);
+  for (const l of layers) if (!split || l === layers[0]) l.el.style.clipPath = '';
+  if (split) placeSplit();
 }
 let abHidden = false;
+$('#splitBtn').onclick = () => setSplit(!split);
 $('#ab').onclick = () => {
   abHidden = !abHidden;
   layers.slice(1).forEach(l => { l.visible = !abHidden; });
@@ -646,6 +693,7 @@ async function start() {
     else setStatus('No marks yet');
   } catch (e) { setStatus('Could not load marks: ' + e.message, true); }
   setTool(q.get('tool') || (q.getAll('add').length ? 'select' : 'circle'));
+  if (q.get('split') === '1') setSplit(true);
   if (q.getAll('add').length && innerWidth <= 760) $('#panel').classList.add('open');
   renderList(); fit();
 }

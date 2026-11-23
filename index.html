@@ -234,14 +234,14 @@ const LAYER_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" s
 // ---------- mark-up and overlay ----------
 // "Mark up" opens markup.html on one image. The layers button collects images for an overlay; the header chip opens
 // them stacked (first picked at the bottom). The picked list lives in this browser only.
-const markupUrl = (path, add = []) => 'markup?' + new URLSearchParams([['path', path], ...add.map(a => ['add', a])]);
+const markupUrl = (path, add = []) => 'markup?' + new URLSearchParams([['path', path], ...add.map(a => ['add', a]), ...(add.length ? [['split', '1']] : [])]);
 function tray() { try { return JSON.parse(localStorage.getItem('overlay') || '[]'); } catch (e) { return []; } }
 function setTray(t) { try { localStorage.setItem('overlay', JSON.stringify(t)); } catch (e) {} renderTray(); }
 function toggleTray(path) { const t = tray(), i = t.indexOf(path); i < 0 ? t.push(path) : t.splice(i, 1); setTray(t); return i < 0; }
 function renderTray() {
   const t = tray(), box = $('#tray');
   box.hidden = !t.length;
-  box.querySelector('.go').textContent = t.length === 1 ? 'Overlay: 1 picked, pick one more' : `Open overlay of ${t.length} ▸`;
+  box.querySelector('.go').textContent = t.length === 1 ? 'Compare: 1 picked, pick one more' : `Compare ${t.length} ▸`;
   box.querySelector('.go').disabled = t.length < 2;
   document.querySelectorAll('.cell').forEach(c => c.querySelector('.ov')?.classList.toggle('on', t.includes(c.dataset.path)));
 }
@@ -354,7 +354,7 @@ async function item(i) {
   return { src, href: src, caption: base(it.path), details: (el, current) => details(el, it.path, current),
     actions: [
       { html: PEN_ICON, title: 'Mark up: draw lines, circles and polygons for Claude', onClick: () => openMarkup(it.path) },
-      { html: LAYER_ICON + (tray().includes(it.path) ? ' ✓' : ''), title: 'Pick for overlay (tap again to unpick)',
+      { html: LAYER_ICON + (tray().includes(it.path) ? ' ✓' : ''), title: 'Pick to compare or overlay (tap again to unpick)',
         onClick: e => { const on = toggleTray(it.path); e.currentTarget.innerHTML = LAYER_ICON + (on ? ' ✓' : ''); } },
       ...(it.wf ? [{ html: WF_ICON, title: 'Open workflow in ComfyUI', onClick: () => openWorkflow(it.path) }] : []),
       { html: TRASH_ICON, title: 'Move to Trash', onClick: async () => {
