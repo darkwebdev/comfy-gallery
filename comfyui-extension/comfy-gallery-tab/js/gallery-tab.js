@@ -50,6 +50,28 @@ async function showResult(filename, subfolder) {
   app.graph.setDirtyCanvas(true, true);
 }
 
+// An input image from the gallery's details panel, full size over the whole ComfyUI page; tap or Esc closes it.
+function showImage(url, name) {
+  if (!url.startsWith(`${location.protocol}//${location.hostname}:${GALLERY_PORT}/`)) return;
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.92);display:flex;flex-direction:column;" +
+    "align-items:center;justify-content:center;cursor:zoom-out";
+  const img = document.createElement("img");
+  img.src = url;
+  img.style.cssText = "max-width:100vw;max-height:calc(100vh - 32px);object-fit:contain";
+  const cap = document.createElement("div");
+  cap.textContent = name;
+  cap.style.cssText = "color:#ccc;font:12px system-ui,sans-serif;padding:6px";
+  box.append(img, cap);
+  const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
+  const close = () => { box.remove(); document.removeEventListener("keydown", key, true); };
+  box.onclick = close;
+  document.addEventListener("keydown", key, true);
+  document.body.appendChild(box);
+  box.tabIndex = -1;
+  box.focus();  // the click came from inside the gallery frame; take the keyboard so Esc reaches this page
+}
+
 app.registerExtension({
   name: "comfyGallery.rendersTab",
   setup() {
@@ -95,6 +117,8 @@ app.registerExtension({
       if (e.data?.type === "gallery-close") {
         if (overlay && !overlay.hidden) closeOverlay();
         else if (app.extensionManager.sidebarTab.activeSidebarTabId === TAB_ID) app.extensionManager.sidebarTab.toggleSidebarTab(TAB_ID);
+      } else if (e.data?.type === "gallery-show-image") {
+        showImage(String(e.data.url), String(e.data.name || ""));
       } else if (e.data?.type === "gallery-open-workflow") {
         closeOverlay();  // show the workflow that just opened
         openWorkflow(String(e.data.path));

@@ -8,6 +8,7 @@ It exists because general image browsers miss LoRAs and show no model for graphs
 
 - Grid of every image under your ComfyUI output folder, newest first, with folder, model, LoRA and text filters.
 - Swipe carousel with a resizable details sheet (arrows, ←/→ keys, tap or drag on touch).
+- Input images under the prompt: "image 1", "image 2" … for every image the render was made from (ComfyUI `LoadImage`-style nodes that feed the saved image, ordered by the input they plug into, e.g. `image1`/`images.image_2`; or `Reference:` in an A1111-style `parameters` chunk, as H3 MLX renders write it). Tap one for full size (over the whole ComfyUI page in the sidebar tab). A1111-style blocks are split into prompt, negative and the settings line.
 - Render time per image, taken from ComfyUI's job history and kept across ComfyUI restarts.
 - Move an image to the system Trash from the viewer.
 - Mark-up page (pen button): circles, lines (tapped or freehand) and polygons in ten colours, each with a name, plus a note. Saved as `<image stem>.marks.json` next to the image, in image pixels, so scripts and agents can read them. Images with marks get a pen badge.
@@ -38,6 +39,7 @@ Set these in `.env` or the environment.
 | --- | --- | --- |
 | `GALLERY_ROOT` | `~/ComfyUI/output` | Folder of images to show (searched recursively) |
 | `COMFY_URL` | `http://127.0.0.1:8188` | ComfyUI server, used for render times and workflow lookups |
+| `GALLERY_INPUT` | `input` next to `GALLERY_ROOT` | ComfyUI input folder, where relative `LoadImage` names are looked up |
 | `GALLERY_CACHE` | `./cache` | Thumbnails and saved render times |
 | `GALLERY_HOST` | `0.0.0.0` | Address to listen on; use `127.0.0.1` to keep it local |
 | `GALLERY_PORT` | `8189` | Port |
@@ -80,6 +82,7 @@ There is no login. Anyone who can reach the port can view your images and move t
 | `GET /api/marked` | Every image with marks, newest first |
 | `GET /markup` | Mark-up and overlay page (`path`, repeated `add`) |
 | `GET /thumb`, `GET /full` | Thumbnail and full image |
+| `GET /input` | Input image `i` of render `src` (`size=thumb` for a thumbnail). Only files named in that render's own metadata are served |
 
 ## Marks file
 

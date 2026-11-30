@@ -65,6 +65,14 @@ select { font:inherit; padding:8px 6px; border-radius:10px; border:1px solid var
 .gcard b { font-size:12px; padding:5px 6px 0; overflow-wrap:anywhere; }
 .gcard small { font-size:11px; color:var(--muted); padding:0 6px 6px; }
 #sentinel { height:40px; }
+.in-img { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 6px 0 10px; }
+.in-n { white-space: nowrap; }
+.in-img img { order: 3; width: 100%; max-height: 360px; object-fit: contain; object-position: left; border-radius: 4px; cursor: zoom-in; }
+.in-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.in-full { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,.92); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; cursor: zoom-out; }
+.in-full img { max-width: 100vw; max-height: calc(100vh - 32px); object-fit: contain; }
+.in-cap { color: #ccc; font: 12px system-ui, sans-serif; padding: 6px; }
 </style>
 </head>
 <body>
@@ -378,6 +386,20 @@ function openViewer(i) {
   });
 }
 
+// full-size view of an input image, above the carousel viewer; tap or Esc closes only this
+function showInput(src, name) {
+  // inside ComfyUI's Renders tab the frame is a narrow side panel: let the page show it over everything
+  if (window.parent !== window) return window.parent.postMessage({ type: 'gallery-show-image', url: new URL(src, location.href).href, name }, '*');
+  const box = document.createElement('div');
+  box.className = 'in-full';
+  box.innerHTML = `<img src="${src}" alt=""><div class="in-cap">${esc(name)}</div>`;
+  const close = () => { box.remove(); document.removeEventListener('keydown', key, true); };
+  const key = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+  box.onclick = close;
+  document.addEventListener('keydown', key, true);
+  document.body.append(box);
+}
+
 async function details(el, path, current) {
   const m = await (await fetch('api/meta?path=' + enc(path))).json();
   if (!current()) return;
@@ -391,10 +413,17 @@ async function details(el, path, current) {
   let h = `<div class="cv-line">${esc(top)}</div>` + (model ? `<div class="cv-line cv-model">${esc(model)}</div>` : '') + (gen ? `<div class="cv-line">${esc(gen)}</div>` : '');
   if (m.loras?.length) h += `<div class="cv-label">LoRAs</div>` + m.loras.map(l => `<div>${esc(base(l.name))}${l.strength != null ? ` <span class="cv-muted">× ${l.strength}</span>` : ''}</div>`).join('');
   const block = (title, arr) => arr?.length ? `<div class="cv-label">${title}<button data-copy="${esc(arr.join('\n\n'))}">Copy</button></div><p class="cv-prompt">${esc(arr.join('\n\n'))}</p>` : '';
-  h += block('Prompt', m.positive) + block('Negative', m.negative);
+  h += block('Prompt', m.positive);
+  // input images the render was made from (LoadImage nodes, H3 MLX "Reference:"), in prompt order; tap = full size
+  if (m.inputs?.length) h += `<div class="cv-label">Input images</div>` + m.inputs.map((x, i) =>
+    `<div class="in-img"><span class="in-n">image ${i + 1}:</span>` + (x.exists
+      ? `<img src="${x.thumb}" data-full="${x.full}" data-name="${esc(x.name)}" alt="image ${i + 1}" title="Open full size" loading="lazy">`
+      : `<span class="cv-muted">missing</span>`) + `<span class="in-name cv-muted">${esc(base(x.name))}</span></div>`).join('');
+  h += block('Negative', m.negative);
   if (m.raw) h += `<div class="cv-label">Parameters</div><p class="cv-prompt">${esc(m.raw)}</p>`;
   if (!m.positive && !m.raw) h += `<p class="cv-muted">No generation info in this file.</p>`;
   el.innerHTML = h;
+  el.querySelectorAll('.in-img img').forEach(im => im.onclick = e => { e.stopPropagation(); showInput(im.dataset.full, im.dataset.name); });
   el.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
     navigator.clipboard?.writeText(b.dataset.copy); b.textContent = 'Copied';
   });
