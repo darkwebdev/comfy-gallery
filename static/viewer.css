@@ -43,8 +43,16 @@
 /* the panel slides away instead of disappearing: down on phones, right on wide screens */
 .cv-details { transition:transform .25s ease, margin-right .25s ease; }
 .cv.nodetails .cv-details { transform:translateY(100%); pointer-events:none; }
-@media (min-width:900px) { .cv.nodetails .cv-details { transform:none; margin-right:-380px; } }
-@media (min-width:900px) { .cv { flex-direction:row; } .cv-details { --cv-bg:#fff; height:auto !important; width:380px; border-radius:0; padding-top:12px; } .cv-handle { display:none; } }
+@media (min-width:900px) { .cv.nodetails .cv-details { transform:none; margin-right:calc(-1 * var(--cv-side-w, 380px)); } }
+@media (min-width:900px) { .cv { flex-direction:row; } .cv-details { --cv-bg:#fff; height:auto !important; width:var(--cv-side-w, 380px); flex:none; border-radius:0; padding-top:12px; position:relative; } .cv-handle { display:none; } }
+/* wide screens: drag the panel's left edge to resize it */
+.cv-vgrip { display:none; }
+@media (min-width:900px) {
+  .cv-vgrip { display:block; position:absolute; left:-4px; top:0; bottom:0; width:8px; cursor:ew-resize; z-index:4; touch-action:none; }
+  .cv-vgrip:hover, .cv-resizing .cv-vgrip { background:var(--cv-accent); opacity:.5; }
+  .cv-resizing, .cv-resizing * { cursor:ew-resize !important; user-select:none; }
+  .cv-resizing .cv-details { transition:none; }
+}
 .cv-details h2 { font-size:14px; margin:0 0 8px; word-break:break-all; }
 .cv-details dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0 0 12px; font-size:13px; }
 .cv-line { margin-bottom:4px; color:var(--cv-muted); }

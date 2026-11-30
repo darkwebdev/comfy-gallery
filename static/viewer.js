@@ -16,6 +16,7 @@
  * CarouselViewer.refresh(newCount) re-shows the current position after the caller deleted an item.
  * Closing: ✕, Esc, drag down. Wraps at both ends. "i" toggles the info panel.
  * The info panel's top edge can be dragged anywhere between a thin strip and the full screen.
+ * On wide screens the side panel's left edge can be dragged to set its width (double-click resets).
  */
 (function () {
   let root, viewport, track, slides, cap, pos, full, info, panel, sheet, opts, idx = 0, token = 0, busy = false;
@@ -44,7 +45,7 @@
         <p class="cv-cap"></p>
         <button type="button" class="cv-nav cv-next" aria-label="Next">›</button>
       </div>
-      <aside class="cv-details"><div class="cv-handle" role="separator" aria-label="Drag to resize details"></div><div class="cv-body"></div></aside>`;
+      <aside class="cv-details"><div class="cv-vgrip" role="separator" aria-orientation="vertical" title="Drag to resize details" aria-label="Drag to resize details"></div><div class="cv-handle" role="separator" aria-label="Drag to resize details"></div><div class="cv-body"></div></aside>`;
     document.body.appendChild(root);
     viewport = root.querySelector('.cv-viewport');
     track = root.querySelector('.cv-track');
@@ -73,7 +74,36 @@
     dragImages();
     root.querySelector('.cv-stage').addEventListener('wheel', wheelZoom, { passive: false });
     dragSheet();
+    dragSide();
     window.addEventListener('resize', () => applySheet(sheetFrac()));
+  }
+
+  // ---------- side panel width on wide screens: drag its left edge, remembered in this browser ----------
+  const SIDE_KEY = 'cv-side-w', SIDE_MIN = 260;
+  const sideMax = () => Math.max(SIDE_MIN, window.innerWidth - 240);
+  function applySide(w) {
+    if (!w) return;
+    root.style.setProperty('--cv-side-w', Math.round(Math.min(sideMax(), Math.max(SIDE_MIN, w))) + 'px');
+  }
+  function dragSide() {
+    const grip = root.querySelector('.cv-vgrip');
+    try { applySide(+localStorage.getItem(SIDE_KEY)); } catch (e) {}
+    window.addEventListener('resize', () => applySide(sheet.getBoundingClientRect().width));
+    grip.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      root.classList.add('cv-resizing');
+      const move = ev => applySide(window.innerWidth - ev.clientX);
+      const up = () => {
+        grip.removeEventListener('pointermove', move);
+        root.classList.remove('cv-resizing');
+        try { localStorage.setItem(SIDE_KEY, Math.round(sheet.getBoundingClientRect().width)); } catch (e) {}
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up, { once: true });
+      grip.addEventListener('pointercancel', up, { once: true });
+    });
+    grip.addEventListener('dblclick', () => { root.style.removeProperty('--cv-side-w'); try { localStorage.removeItem(SIDE_KEY); } catch (e) {} });
   }
 
   // ---------- image strip: prev | current | next, moved by the finger ----------

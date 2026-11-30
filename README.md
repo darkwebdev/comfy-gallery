@@ -7,7 +7,7 @@ It exists because general image browsers miss LoRAs and show no model for graphs
 ## Features
 
 - Grid of every image under your ComfyUI output folder, newest first, with folder, model, LoRA and text filters.
-- Swipe carousel with a resizable details sheet (arrows, ←/→ keys, tap or drag on touch).
+- Swipe carousel with a resizable details sheet (arrows, ←/→ keys, tap or drag on touch). On wide screens the details panel sits at the side; drag its left edge to change its width (remembered, double-click resets). With a mouse or trackpad the settings show one per row under Parameters.
 - Input images under the prompt: "image 1", "image 2" … for every image the render was made from (ComfyUI `LoadImage`-style nodes that feed the saved image, ordered by the input they plug into, e.g. `image1`/`images.image_2`; or `Reference:` in an A1111-style `parameters` chunk, as H3 MLX renders write it). Tap one for full size (over the whole ComfyUI page in the sidebar tab). A1111-style blocks are split into prompt, negative and the settings line.
 - Render time per image, taken from ComfyUI's job history and kept across ComfyUI restarts.
 - Move an image to the system Trash from the viewer.

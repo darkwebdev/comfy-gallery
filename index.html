@@ -65,6 +65,11 @@ select { font:inherit; padding:8px 6px; border-radius:10px; border:1px solid var
 .gcard b { font-size:12px; padding:5px 6px 0; overflow-wrap:anywhere; }
 .gcard small { font-size:11px; color:var(--muted); padding:0 6px 6px; }
 #sentinel { height:40px; }
+.pr-rows { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+.pr-rows dt { color: var(--cv-muted); }
+.pr-rows dd { margin: 0; word-break: break-word; }
+@media (pointer: fine) { .touch-only { display: none; } }
+@media not (pointer: fine) { .pc-only { display: none; } }
 .in-img { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 6px 0 10px; }
 .in-n { white-space: nowrap; }
 .in-img img { order: 3; width: 100%; max-height: 360px; object-fit: contain; object-position: left; border-radius: 4px; cursor: zoom-in; }
@@ -410,7 +415,21 @@ async function details(el, path, current) {
   const gen = [p.steps != null && `${p.steps} steps`, p.cfg != null && `CFG ${p.cfg}`, p.guidance != null && `guidance ${p.guidance}`,
     p.denoise != null && `denoise ${p.denoise}`, [p.sampler, p.scheduler].filter(Boolean).join(' / '), p.seed != null && `seed ${p.seed}`]
     .filter(Boolean).join(' · ');
-  let h = `<div class="cv-line">${esc(top)}</div>` + (model ? `<div class="cv-line cv-model">${esc(model)}</div>` : '') + (gen ? `<div class="cv-line">${esc(gen)}</div>` : '');
+  // desktop (mouse/trackpad): one row per setting; touch keeps the compact lines
+  const rows = [['Date', fmtDate(m.mtime)], ['Render time', m.render_s != null && dur(m.render_s)], ['Size', m.width && `${m.width} × ${m.height}`],
+    ['Model', model], ['Steps', p.steps], ['CFG', p.cfg], ['Guidance', p.guidance], ['Denoise', p.denoise], ['Sampler', p.sampler],
+    ['Scheduler', p.scheduler], ['Shift', p.shift], ['Seed', p.seed]];
+  // A1111-style settings line ("Steps: 6, Sampler: LCM, Seed: 2, ..."), as H3 MLX renders write it
+  for (const part of (m.raw && /^Steps:\s/.test(m.raw) ? m.raw.split(/,\s*(?=[A-Z][\w ]*:\s)/) : [])) {
+    const i = part.indexOf(':'), k = part.slice(0, i).trim(), v = part.slice(i + 1).trim();
+    if (k === 'Size') continue;  // same as the file's own size
+    const r = rows.find(r => r[0] === k);
+    if (r) r[1] = v; else rows.push([k, v]);
+  }
+  const rowsHtml = rows.filter(r => r[1] != null && r[1] !== false && r[1] !== '')
+    .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join('');
+  let h = `<div class="pc-only"><div class="cv-label">Parameters</div><dl class="pr-rows">${rowsHtml}</dl></div><div class="touch-only">` +
+    `<div class="cv-line">${esc(top)}</div>` + (model ? `<div class="cv-line cv-model">${esc(model)}</div>` : '') + (gen ? `<div class="cv-line">${esc(gen)}</div>` : '') + `</div>`;
   if (m.loras?.length) h += `<div class="cv-label">LoRAs</div>` + m.loras.map(l => `<div>${esc(base(l.name))}${l.strength != null ? ` <span class="cv-muted">× ${l.strength}</span>` : ''}</div>`).join('');
   const block = (title, arr) => arr?.length ? `<div class="cv-label">${title}<button data-copy="${esc(arr.join('\n\n'))}">Copy</button></div><p class="cv-prompt">${esc(arr.join('\n\n'))}</p>` : '';
   h += block('Prompt', m.positive);
@@ -420,7 +439,7 @@ async function details(el, path, current) {
       ? `<img src="${x.thumb}" data-full="${x.full}" data-name="${esc(x.name)}" alt="image ${i + 1}" title="Open full size" loading="lazy">`
       : `<span class="cv-muted">missing</span>`) + `<span class="in-name cv-muted">${esc(base(x.name))}</span></div>`).join('');
   h += block('Negative', m.negative);
-  if (m.raw) h += `<div class="cv-label">Parameters</div><p class="cv-prompt">${esc(m.raw)}</p>`;
+  if (m.raw) h += `<div class="${/^Steps:\s/.test(m.raw) ? 'touch-only' : ''}"><div class="cv-label">Parameters</div><p class="cv-prompt">${esc(m.raw)}</p></div>`;
   if (!m.positive && !m.raw) h += `<p class="cv-muted">No generation info in this file.</p>`;
   el.innerHTML = h;
   el.querySelectorAll('.in-img img').forEach(im => im.onclick = e => { e.stopPropagation(); showInput(im.dataset.full, im.dataset.name); });
