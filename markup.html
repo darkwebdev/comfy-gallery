@@ -181,8 +181,8 @@ function setSplit(on) {
     const top = layers[layers.length - 1];
     if (top.opacity < 100 && !top.splitBumped) { top.splitBumped = top.opacity; top.opacity = 100; }
     top.visible = true; abHidden = false; $('#ab').classList.remove('on');
-    $('#split .l').textContent = '◀ ' + layers[0].path.split('/').pop();
-    $('#split .r').textContent = top.path.split('/').pop() + ' ▶';
+    $('#split .l').textContent = '◀ ' + lname(layers[0]);
+    $('#split .r').textContent = lname(top) + ' ▶';
   } else {
     for (const l of layers) { l.el.style.clipPath = ''; if (l.splitBumped != null) { l.opacity = l.splitBumped; delete l.splitBumped; } }
   }
@@ -592,9 +592,13 @@ function layerUrl() {
   if (split) p.set('split', '1');
   history.replaceState(null, '', 'markup?' + p);
 }
+// "input:<n>" is the base render's own input image n (gallery details panel, Compare), served by /input
+const layerSrc = p => /^input:\d+$/.test(p) ? `input?src=${enc(BASE)}&i=${p.slice(6)}` : 'full?path=' + enc(p);
+let inputNames = [];
+const lname = l => /^input:\d+$/.test(l.path) ? `image ${+l.path.slice(6) + 1}` + (inputNames[+l.path.slice(6)] ? ' · ' + inputNames[+l.path.slice(6)] : '') : l.path.split('/').pop();
 function addLayer(path, opacity) {
   const img = new Image();
-  img.alt = ''; img.draggable = false; img.src = 'full?path=' + enc(path);
+  img.alt = ''; img.draggable = false; img.src = layerSrc(path);
   const l = { path, opacity: opacity ?? 50, visible: true, blend: 'normal', el: img };
   img.onload = () => { img.style.width = W + 'px'; img.style.height = (W * img.naturalHeight / img.naturalWidth) + 'px'; l.size = img.naturalWidth + ' × ' + img.naturalHeight; renderLayers(); };
   img.onerror = () => { l.size = 'could not load'; renderLayers(); };
@@ -629,7 +633,7 @@ function renderLayers() {
   for (let i = layers.length - 1; i >= 0; i--) {
     const l = layers[i], d = document.createElement('div');
     d.className = 'lrow';
-    const name = l.path.split('/').pop();
+    const name = lname(l);
     d.innerHTML = `<div class="top"><input type="checkbox" ${l.visible ? 'checked' : ''} aria-label="Show ${name}"><span title="${l.path}">${i === 0 ? '<b>Base</b> · ' : ''}${name}</span>${i ? '<button class="x up" title="Move up">↑</button><button class="x dn" title="Move down">↓</button><button class="x rm" title="Remove layer">✕</button>' : ''}</div>`
       + (i ? `<div class="ctl"><input type="range" min="0" max="100" value="${l.opacity}" aria-label="Opacity of ${name}"><span class="pct">${l.opacity}%</span><select aria-label="Blend mode"><option value="normal">Normal</option><option value="difference">Difference</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="luminosity">Luminosity</option></select></div>` : '')
       + `<div class="hint" style="margin:2px 0 0">${l.size || ''}${i && l.size && W && l.el.naturalWidth && l.el.naturalWidth !== W ? ' · scaled to base width' : ''}</div>`;
@@ -678,6 +682,9 @@ async function start() {
   base.style.width = W + 'px'; base.style.height = H + 'px';
   layers.push({ path: BASE, opacity: 100, visible: true, blend: 'normal', el: base, size: W + ' × ' + H });
   stackLayers();
+  if (q.getAll('add').some(p => p.startsWith('input:'))) {
+    try { inputNames = ((await (await fetch('api/meta?path=' + enc(BASE))).json()).inputs || []).map(x => x.name.split('/').pop()); } catch (e) {}
+  }
   for (const p of q.getAll('add')) addLayer(p, q.getAll('add').length > 1 ? 50 : 50);
   renderLayers();
   try {

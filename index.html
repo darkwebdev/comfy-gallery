@@ -73,6 +73,7 @@ select { font:inherit; padding:8px 6px; border-radius:10px; border:1px solid var
 .in-img { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 6px 0 10px; }
 .in-n { white-space: nowrap; }
 .in-img img { order: 3; width: 100%; max-height: 360px; object-fit: contain; object-position: left; border-radius: 4px; cursor: zoom-in; }
+.in-cmp { background: none; border: 0; padding: 0; color: var(--cv-accent); font: inherit; font-size: 12px; cursor: pointer; }
 .in-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .in-full { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,.92); display: flex; flex-direction: column;
   align-items: center; justify-content: center; cursor: zoom-out; }
@@ -437,11 +438,13 @@ async function details(el, path, current) {
   if (m.inputs?.length) h += `<div class="cv-label">Input images</div>` + m.inputs.map((x, i) =>
     `<div class="in-img"><span class="in-n">image ${i + 1}:</span>` + (x.exists
       ? `<img src="${x.thumb}" data-full="${x.full}" data-name="${esc(x.name)}" alt="image ${i + 1}" title="Open full size" loading="lazy">`
-      : `<span class="cv-muted">missing</span>`) + `<span class="in-name cv-muted">${esc(base(x.name))}</span></div>`).join('');
+      : `<span class="cv-muted">missing</span>`) + `<span class="in-name cv-muted">${esc(base(x.name))}</span>` +
+      (x.exists ? `<button class="in-cmp" data-i="${i}" title="Overlay the render on this input with a slider that follows the mouse">Compare</button>` : '') + `</div>`).join('');
   h += block('Negative', m.negative);
   if (m.raw) h += `<div class="${/^Steps:\s/.test(m.raw) ? 'touch-only' : ''}"><div class="cv-label">Parameters</div><p class="cv-prompt">${esc(m.raw)}</p></div>`;
   if (!m.positive && !m.raw) h += `<p class="cv-muted">No generation info in this file.</p>`;
   el.innerHTML = h;
+  el.querySelectorAll('.in-cmp').forEach(b => b.onclick = e => { e.stopPropagation(); openMarkup(path, ['input:' + b.dataset.i]); });
   el.querySelectorAll('.in-img img').forEach(im => im.onclick = e => { e.stopPropagation(); showInput(im.dataset.full, im.dataset.name); });
   el.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
     navigator.clipboard?.writeText(b.dataset.copy); b.textContent = 'Copied';
